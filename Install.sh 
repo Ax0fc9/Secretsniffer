@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────────
+# SecretSniffer — One-line Installer
+# Usage: curl -sSL https://raw.githubusercontent.com/yourname/secretsniffer/main/install.sh | bash
+# ─────────────────────────────────────────────────────────────────────────────
+
+set -e
+
+BOLD="\033[1m"
+GREEN="\033[92m"
+CYAN="\033[96m"
+RED="\033[91m"
+DIM="\033[2m"
+RESET="\033[0m"
+
+INSTALL_DIR="$HOME/.secretsniffer"
+BIN_LINK="/usr/local/bin/secretsniffer"
+REPO_URL="https://raw.githubusercontent.com/yourname/secretsniffer/main"
+
+echo ""
+echo -e "${CYAN}${BOLD}  SecretSniffer Installer${RESET}"
+echo -e "${DIM}  ─────────────────────────────────────────${RESET}"
+
+# ── Check Python 3 ────────────────────────────────────────────────────────────
+if ! command -v python3 &>/dev/null; then
+    echo -e "${RED}  ✖  Python 3 is required but not found.${RESET}"
+    echo "     Install it from https://python.org and try again."
+    exit 1
+fi
+
+PYTHON_VERSION=$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')
+echo -e "  ${DIM}Python version : ${PYTHON_VERSION}${RESET}"
+
+# ── Create install directory ──────────────────────────────────────────────────
+mkdir -p "$INSTALL_DIR"
+echo -e "  ${DIM}Install dir    : ${INSTALL_DIR}${RESET}"
+
+# ── Download main script ──────────────────────────────────────────────────────
+echo -e "  ${DIM}Downloading secretsniffer.py …${RESET}"
+
+# If running from local clone (development), copy from script's directory
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$SCRIPT_DIR/secretsniffer.py" ]; then
+    cp "$SCRIPT_DIR/secretsniffer.py" "$INSTALL_DIR/secretsniffer.py"
+else
+    curl -sSL "$REPO_URL/secretsniffer.py" -o "$INSTALL_DIR/secretsniffer.py"
+fi
+
+chmod +x "$INSTALL_DIR/secretsniffer.py"
+
+# ── Create wrapper in PATH ────────────────────────────────────────────────────
+WRAPPER="$INSTALL_DIR/secretsniffer"
+cat > "$WRAPPER" <<EOF
+#!/usr/bin/env bash
+exec python3 "$INSTALL_DIR/secretsniffer.py" "\$@"
+EOF
+chmod +x "$WRAPPER"
+
+# ── Symlink to /usr/local/bin (try with sudo if needed) ──────────────────────
+if [ -w "/usr/local/bin" ]; then
+    ln -sf "$WRAPPER" "$BIN_LINK"
+    echo -e "  ${DIM}Symlinked      : ${BIN_LINK}${RESET}"
+elif command -v sudo &>/dev/null; then
+    sudo ln -sf "$WRAPPER" "$BIN_LINK"
+    echo -e "  ${DIM}Symlinked (sudo): ${BIN_LINK}${RESET}"
+else
+    # Fallback: add to PATH via shell rc
+    SHELL_RC="$HOME/.bashrc"
+    [ -n "$ZSH_VERSION" ] && SHELL_RC="$HOME/.zshrc"
+    echo "export PATH=\"$INSTALL_DIR:\$PATH\"" >> "$SHELL_RC"
+    echo -e "  ${DIM}Added to PATH in ${SHELL_RC}${RESET}"
+    echo -e "  ${DIM}Run: source ${SHELL_RC}${RESET}"
+fi
+
+# ── Done ──────────────────────────────────────────────────────────────────────
+echo ""
+echo -e "${GREEN}${BOLD}  ✔  SecretSniffer installed!${RESET}"
+echo ""
+echo -e "  ${CYAN}Quick start:${RESET}"
+echo -e "  ${DIM}secretsniffer scan              # scan current directory${RESET}"
+echo -e "  ${DIM}secretsniffer install           # install git pre-commit hook${RESET}"
+echo -e "  ${DIM}secretsniffer gitignore         # show .gitignore recommendations${RESET}"
+echo ""
+echo -e "  ${DIM}To install the git hook in your current repo:${RESET}"
+echo -e "  ${DIM}cd /your/project && secretsniffer install${RESET}"
+echo ""
